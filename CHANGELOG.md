@@ -3,6 +3,17 @@
 All notable changes to the FileSpin plugin are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.7.0 - 2026-12-03
+
+- Uploads from your computer: FileSpin now gives your agent an upload
+  address for each file, and your agent sends the file itself. FileSpin no
+  longer hands your agent a ready-made script to run. Your agent still fills
+  in metadata as files upload, and keeps the upload addresses out of the chat.
+- Adding a format to an asset, or replacing an asset's file, works the same
+  way.
+- Your agent can no longer send feedback to FileSpin support for you. Email
+  support@filespin.io instead.
+
 ## 0.6.0 - 2026-11-27
 
 - Embargo and rights expiry: your agent can hide assets until a launch date

@@ -1,20 +1,21 @@
 # Uploading local files to FileSpin
 
 The FileSpin MCP server runs remotely and can't read the user's disk. You can:
-one script sends each file straight to the user's FileSpin storage. The file's
+FileSpin gives you a presigned URL per file, and you send each file straight
+to the user's FileSpin storage with an HTTP PUT from your shell. The file's
 bytes never pass through you or the MCP server.
 
-You need the FileSpin MCP tools `create_upload_command` and
-`get_upload_status`, and a shell. If they are missing, the MCP server isn't
-connected or is out of date: see
-https://developers.filespin.io/api-reference/tools/mcp-server/.
+You need the FileSpin MCP tools `create_upload_url`, `complete_upload` and
+`get_upload_status`, and a shell that can make HTTP requests (curl is fine).
+If the tools are missing, the MCP server isn't connected or is out of date:
+see https://developers.filespin.io/api-reference/tools/mcp-server/.
 
 Use an upload page instead (`create_upload_link`, then `get_upload_link_status`
 when the user says they're done) when:
 
 - your shell can't see the user's files (for example it runs in a cloud
   sandbox), or you have no shell;
-- your shell can't reach FileSpin at all (see step 4);
+- your shell can't reach FileSpin at all (see step 5);
 - the user asks for an upload page, or would rather pick the files themselves.
 
 The page needs the user to sign in to FileSpin, works only for them, and is
@@ -34,24 +35,26 @@ browser.
 - If the request is vague, or there are more than 20 files or more than 1 GB in
   total, show the count, total size and a few names, and ask before uploading.
 
-## 2. Get the upload command
+## 2. Get the upload URLs
 
-Call `create_upload_command` once for the whole batch, just before you upload:
+Call `create_upload_url` with each file's `filename` and exact `size` in bytes
+(up to 20 files per call; for more, work in batches of 20). If it says the
+upload quota is used up, stop and tell the user. Each file gets an `asset_id`,
+a `url`, `headers` and `expires_at`; `transfer` says how to send it.
 
-- `max_files`: how many files (default 50, up to 500);
-- `metadata` and `collection_id`, only if the user asked for them. They apply
-  to every file. Find the collection with `search_collections`, or make one
-  with `create_collection`, before you start.
+The result's `schema` lists the fields new uploads get: name, type, whether it
+is required, and the allowed `options` for choice fields. If there is no
+`schema` (an older FileSpin server), call `get_schemas` and ask which one to
+use when the account has several. To use another schema than the one given,
+pass its id as `schema_id` in the metadata (step 4).
 
-No sizes or checksums are needed. If the result says the upload quota is used
-up, stop and tell the user.
+If the user asked for a collection, find it with `search_collections`, or make
+one with `create_collection`.
 
 ## 3. Fill in the metadata
 
 Always fill in metadata, even when the user only said "upload this folder"
-and didn't mention it. The result's `schema` lists the fields new uploads get:
-name, type, whether it is required, and the allowed `options` for choice
-fields. Fill what you can from what you know locally:
+and didn't mention it. Fill the schema's fields from what you know locally:
 
 - folder and file names (`~/Shoots/Spring 2026/hero-red-dress.jpg`: project
   "Spring 2026", tags "red", "dress");
@@ -84,58 +87,42 @@ needn't ask about each one: upload with them, then show the user a short table
 
 Skip metadata only when the user said not to add any.
 
-Values every file shares can go in each file's JSON, or in
-`create_upload_command`'s `metadata` when the user gave them up front. A
-file's own values win.
+## 4. Upload
 
-## 4. Run it
+For each file:
 
-Take `scripts.sh` (macOS, Linux) or `scripts.powershell` (Windows) and replace
-its last line with one line per file: the file's absolute path and that
-file's values as JSON (`'{}'` only when there is nothing to fill):
+1. Send one HTTP PUT to its `url` with exactly its `headers` and the file's raw
+   bytes as the body. Use HTTP/1.1 with `Expect: 100-continue`, and follow the
+   307 redirect to storage (with curl: `--http1.1`, `-L`, `-T <file>`). The URL
+   is signed for that exact size and Content-Type: add nothing else. Write the
+   request yourself, quoting the path safely.
+2. Compute the file's MD5 as 32 lowercase hex characters.
+3. Call `complete_upload` with `asset_id`, `size`, `checksum` (the MD5),
+   `source_path` (the absolute path with your home directory as `~`, so the
+   user can find assets by folder names they know), `metadata` (`{"data":
+   {...}}`, plus `"schema_id": N` only for another schema than `schema`) and
+   `collection_id` when the user asked for one.
 
-```bash
-fs_up "/Users/jo/Shoots/Spring 2026/hero.jpg" '{"title": "Hero shot", "tags": ["spring", "dress"]}'
-fs_up "/Users/jo/Shoots/Spring 2026/team.jpg" '{"title": "Team photo"}'
-```
+**Keep the URLs out of the chat.** They are short-lived credentials: use them,
+but don't paste or log them. If the user asks to see the request, show it with
+the URL replaced by `<url>`. If one has expired (`expires_at`, or a 403), call
+`create_upload_url` again for that file.
 
-(PowerShell: `FsUp 'C:\Users\jo\Shoots\hero.jpg' '{"title": "Hero shot"}'`.)
+Files over 5 GB can't go through one URL (`PUT_TOO_LARGE`): ask the user to
+upload those in the FileSpin dashboard.
 
-Run the whole script as one command, for one file or many. Use absolute
-paths: FileSpin records each file's folder (home directory as `~`) so the
-user can find assets by folder names they know.
+## 5. If an upload fails
 
-Each file goes straight to FileSpin's storage. If the storage address can't be
-reached, or the file is bigger than 5 GB, the script sends that file through
-FileSpin's upload server instead, on its own.
+- `complete_upload` says nothing was uploaded: the PUT didn't succeed. Check
+  its status code, send it again, then call `complete_upload` again.
+- The checksum doesn't match: recompute the MD5 of the same file, or upload it
+  again.
+- The size doesn't match: the file changed since you measured it. Get a new
+  URL with the right size.
+- `UPLOAD_LIMIT_EXCEEDED`: the upload quota is used up. Stop and tell the user.
 
-**Never show, log or repeat the command or its token.** The token is a
-credential. If the command has expired (`expires_at`), get a new one.
-
-## 5. Read the results
-
-Each file prints one line of JSON:
-
-- `{"files": [{"id": "...", "name": "hero.jpg", ...}]}`: the asset was made.
-  `"duplicate": true` means the same file was already uploaded with this
-  command (for example a retried run), and `id` is that asset.
-  `"warning"` means its metadata doesn't fit the schema: the file is stored;
-  correct the values with `update_metadata`;
-- `{"status": "ERROR", "message": "..."}`: that file was refused. The
-  messages are `CONNECT_FAILED` (see below), `PUT_FAILED_<n>` (storage
-  refused the file; run the script again for it), `FILE_TOO_BIG` (over the
-  plan's per-file size),
-  `UPLOAD_LIMIT_EXCEEDED` (quota used up: stop), `UPLOADS_PAUSED` (the
-  account can't upload right now: stop and tell the user),
-  `UPLOAD_TOKEN_NOT_FOUND` (the command expired: get a new one) and
-  `UPLOAD_TOKEN_USED_UP` (more files than `max_files`: get another command
-  for the rest).
-
-It is safe to run the script again: files already uploaded are answered with
-their asset, not uploaded twice.
-
-If every file fails with `CONNECT_FAILED`, your shell can't reach FileSpin at
-all, for example in a sandbox that only allows some hosts. Don't retry: use
+If every PUT fails to connect, your shell can't reach FileSpin at all, for
+example in a sandbox that only allows some hosts. Don't retry: use
 `import_from_url` if the files are at public links, otherwise give the user an
 upload page (`create_upload_link`) and say why.
 
@@ -150,15 +137,6 @@ none is `queued` or `processing`. Then tell the user:
 Don't say the upload is done until `get_upload_status` reports the files as
 `ready`.
 
-## If `create_upload_command` isn't available
-
-Older FileSpin servers only have `create_upload_url`. Call it with each file's
-`filename`, exact `size` in bytes (`wc -c < "<path>"`) and `path` (up to 20
-files), run its `upload_script`, which prints `<asset_id> <md5>` per file, and
-call `complete_upload` for each with `asset_id`, `size`, `checksum` (the MD5)
-and `source_path` (the path with your home directory as `~`). Then step 5.
-Never show the URLs; if one has expired (403), ask for a new one.
-
 ## Into an asset that already exists
 
 The same steps put a file from the computer into an existing asset. Confirm
@@ -166,13 +144,13 @@ which asset first.
 
 - **As a format** (captions, a transcript, a cut): `create_conversion_upload_url`
   with `asset_id`, `name` (lowercase, digits, `-`, `_`, up to 30 characters),
-  `filename` and `size`; compute the MD5; run its `curl` command; then
-  `complete_conversion_upload` with `asset_id`, `name`, `size`, `checksum` and
+  `filename` and `size`; PUT the file to its `url` as in step 4; compute the
+  MD5; then `complete_conversion_upload` with `asset_id`, `name`, `size`, `checksum` and
   `public` if the user wants a public link. The format shows under conversions
   in `get_asset_info` a few seconds later.
 - **As a replacement** of the asset's own file: `create_replace_upload_url`
-  with `asset_id`, `filename` and `size`; compute the MD5; run its `curl`
-  command; then `complete_replace_upload` with `asset_id`, `size` and
+  with `asset_id`, `filename` and `size`; PUT the file to its `url` as in
+  step 4; compute the MD5; then `complete_replace_upload` with `asset_id`, `size` and
   `checksum`. The asset keeps its ID, links and metadata. If the result is
   `pending_approval`, the new version waits for approval and the asset shows
   the old file until it is released. If the URL step says a version is
@@ -182,6 +160,6 @@ which asset first.
   made again. Before replacing, list them with `get_asset_info` and tell the
   user; afterwards, add back the ones that still apply to the new file.
 
-The rules above apply: never show the URLs, and get a new URL if one has
-expired. If `complete_*` says nothing was uploaded, run the `curl` command
-first; if the checksum doesn't match, recompute it for the same file.
+The rules above apply: keep the URLs out of the chat, and get a new URL if one
+has expired. If `complete_*` says nothing was uploaded, send the PUT first; if
+the checksum doesn't match, recompute it for the same file.
