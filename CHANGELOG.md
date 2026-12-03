@@ -3,6 +3,18 @@
 All notable changes to the FileSpin plugin are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.6.0 - 2026-11-27
+
+- Embargo and rights expiry: your agent can hide assets until a launch date
+  and end their use when a licence expires, on one asset, many, or at upload.
+  It explains that an expiry date is the last day an asset may be used, asks
+  you to confirm the exact dates first, and won't share, link or make public
+  an asset that is embargoed or expired.
+- Your agent can find embargoed, expired and soon-to-expire assets, if your
+  role can see them.
+- The ChatGPT listing describes uploads from your computer, embargo and
+  rights expiry, and asking before changes.
+
 ## 0.5.0 - 2026-11-23
 
 - The `filespin` and `filespin-developer` skills are now also served by the

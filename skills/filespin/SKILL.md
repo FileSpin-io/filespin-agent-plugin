@@ -37,7 +37,8 @@ values: look them up with the tool that lists them (`get_schemas`,
   `generative_expand`, `tag_image`, `print_export`, `transcode_video`,
   `create_video_clip`), show the user a plan: which assets, how many (plus
   the total a search matched when it found more) and what will change. Then
-  wait for an explicit yes. Addons can use credits. For bulk changes, apply
+  wait for an explicit yes. Embargo and expiry dates are changes too: show
+  the exact date, time and time zone you will set. Addons can use credits. For bulk changes, apply
   to one sample asset first and confirm the result before the rest; follow
   [references/bulk-changes.md](references/bulk-changes.md).
 - **You can't delete files.** No tool deletes assets or collections. If
@@ -45,7 +46,8 @@ values: look them up with the tool that lists them (`get_schemas`,
   share (`delete_share`) is permanent, so confirm it first.
 - **Metadata changes can be undone for 24 hours.** `update_metadata` and
   `tag_assets_bulk` return a `rollback_op_id`. Keep it, and offer
-  `rollback_metadata_update` if the user changes their mind.
+  `rollback_metadata_update` if the user changes their mind. It doesn't undo
+  embargo or expiry dates: set the `previous_availability` values again.
 - **Show, don't describe.** Show images with markdown, using URLs from
   `get_thumbnail`: `![name](url)`. Don't build HTML pages to show assets or
   galleries. For a gallery someone else will see, make a share.
@@ -72,6 +74,10 @@ values: look them up with the tool that lists them (`get_schemas`,
 - Inside one collection, use `search_within_collection`. Find collections with
   `search_collections`.
 - `get_asset_info` gives one asset's details, metadata and existing formats.
+- Embargoed and rights-expired assets are left out of searches. To find them,
+  pass `include_unavailable` true, or `availability` `EMBARGOED`, `EXPIRED`
+  or `EXPIRING_SOON` (rights end within 30 days). See "Embargo and rights
+  expiry" below.
 - Show results as a short list with names and a thumbnail each
   (`get_thumbnail`, size `small` or `medium`). Offer the next page rather than
   listing hundreds.
@@ -128,6 +134,51 @@ Then organise what was saved:
   `REPLACE` to add a value.
 - A `REPLACE` that would delete fields is refused. Pass
   `allow_field_removal` only when the user asked to delete those fields.
+
+## Embargo and rights expiry
+
+An asset can have an **embargo** (hidden until a date and time, for example a
+launch) and a **rights expiry** (its licence ends). Outside that window the
+asset is *unavailable*:
+
+- People without access to embargoed assets don't see it at all: searches
+  leave it out and opening it says "not found". Admins, managers and asset
+  managers can see it by default; `get_asset_info` then shows `embargo_until`,
+  `rights_expire_at` and `availability` (`AVAILABLE`, `EMBARGOED` or
+  `EXPIRED`).
+- **Nobody can share it, link it or make it public** while it is unavailable:
+  `create_share`, download and CDN links and `set_public_access` answer
+  `asset_unavailable`. Leave those assets out and tell the user when they
+  become available. Don't move or clear the dates to get round it unless the
+  user asks. Shares and links made earlier stop showing the asset until it is
+  available again.
+
+Setting the dates:
+
+- Use `update_metadata` (one asset) or `tag_assets_bulk` (many) with
+  `embargo_until`, `expiration_date` or `rights_expire_at`; `fields` can be
+  left out when only the dates change. `null` clears a date. The schema shows
+  them as built-in fields: don't put them in `fields`.
+- `embargo_until` is a date and time with a time zone
+  (`2026-12-01T09:00:00Z`). If the user says "until 1 December", ask which time
+  and time zone.
+- `expiration_date` is the **last day the asset may be used**
+  (`2026-12-31`): it stays usable until midnight UTC at the end of that day.
+  For an exact moment use `rights_expire_at` (the first moment it is no
+  longer usable). Say which one you'll set when you confirm.
+- The expiry must be after the embargo.
+- **Confirm before setting, changing or clearing a date**, like any change:
+  show the assets, the exact dates and what happens (hidden, can't be shared).
+- Setting a date where there was none needs the Scale or Enterprise plan
+  (`plan_upgrade_required`); changing or clearing an existing date always
+  works. Changing dates needs a role allowed to (`availability_edit_forbidden`
+  otherwise): tell the user an account admin can do it.
+- At upload, the same dates can go in the upload metadata's `data`:
+  `embargo_until` and `expiration_date` (not `rights_expire_at`). Only when the
+  user asked; check the result with `get_asset_info`.
+- FileSpin emails and webhooks (`asset.released`, `asset.rights_expired`) tell
+  the team when an embargo ends or rights expire. You don't need to watch the
+  dates.
 
 ## Save a finished render and send it for review
 
@@ -224,6 +275,8 @@ to that asset as a named format:
   feedback and social-size downloads built in. A collection groups assets
   for people with a FileSpin login (`create_collection`, with `group_access`
   for the team).
+- **Embargoed or rights-expired assets can't be shared or linked.** Leave
+  them out (search results list them in `unavailable_assets`) and say so.
 - **Review or client links:** `create_share`. For sign-off set
   `allow_approval` and `allow_feedback`; for comments only, `allow_feedback`.
   Use `list_share_templates` when the user mentions a template or brand

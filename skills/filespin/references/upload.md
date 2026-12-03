@@ -64,10 +64,20 @@ Rules:
   invent values.
 - A field with `options` takes one of them exactly.
 - Don't copy secrets or personal data from files into metadata.
+- Never fill `embargo_until` or `expiration_date` from what you find: an
+  embargo hides the asset and an expiry ends its use. Set them only when the
+  user asked, after confirming the exact dates: `embargo_until` as a date and
+  time with a time zone (`2026-12-01T09:00:00Z`), `expiration_date` as the last
+  usable day (`2026-12-31`, usable until midnight UTC at its end). Setting
+  them needs the Scale or Enterprise plan and permission to set them. If the
+  upload is refused for them, upload nothing and tell the user why: without the
+  dates an embargoed asset would be visible and served at once. Upload without
+  them only if the user says so.
 
-Don't stop to ask: upload with the values you have evidence for, then show the
-user a short table (file, field, value, where it came from) and offer to change
-any of them with `update_metadata`. Ask **before** uploading only when:
+The user's upload request covers the values you have evidence for, so you
+needn't ask about each one: upload with them, then show the user a short table
+(file, field, value, where it came from) and offer to change any of them with
+`update_metadata`. Ask **before** uploading when:
 
 - a value would be a guess you can't support from what you see; or
 - a required field has no evidence.

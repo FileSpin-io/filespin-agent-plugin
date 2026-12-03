@@ -22,6 +22,12 @@ user the result, and go on only after they confirm. Use `tag_assets_bulk`
 for the rest rather than calling `update_metadata` in a loop. Keep the
 `rollback_op_id` each call returns.
 
+Embargo and expiry dates across many assets work the same way: confirm the
+exact dates, set them on one asset with `update_metadata`, show
+`get_asset_info`'s result, then `tag_assets_bulk` with the same
+`embargo_until` / `expiration_date` for the rest. Rollback doesn't undo dates;
+keep the `previous_availability` each call returns.
+
 ## Limits
 
 - `create_share`, `create_collection` and `update_collection_assets` take at
@@ -33,6 +39,9 @@ for the rest rather than calling `update_metadata` in a loop. Keep the
 - If a tool answers `share_cap_exceeded` or `collection_cap_exceeded`, tell
   the user the counts and ask them to narrow it. Don't retry with a cut-down
   list.
+- Embargoed and rights-expired assets can't go in a share
+  (`asset_unavailable`, with their IDs). Tell the user which ones and ask
+  whether to share the rest without them.
 
 ## Real IDs only
 
@@ -51,6 +60,8 @@ for the rest rather than calling `update_metadata` in a loop. Keep the
   A new upload may still be processing.
 - **Not allowed (403):** check the account with `get_account_info`. Some
   actions need permissions the user may have to ask an admin for.
+  `plan_upgrade_required` for embargo or expiry dates means the plan doesn't
+  include setting new dates: stop and tell the user, don't retry.
 - **Too many requests (429):** wait, then use smaller batches. If a bulk
   tool reports many 429 errors, stop, say what worked and what failed (with
   the asset IDs), and ask before retrying.
