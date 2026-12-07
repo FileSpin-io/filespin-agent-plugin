@@ -18,8 +18,11 @@ when the user says they're done) when:
 - your shell can't reach FileSpin at all (see step 5);
 - the user asks for an upload page, or would rather pick the files themselves.
 
-The page needs the user to sign in to FileSpin, works only for them, and is
-safe to show. Don't look for open links first: just create one.
+The page needs no FileSpin sign-in: the user drags in or picks files or whole
+folders and presses Done, and the files go into their account. Anyone with the
+link can upload until it closes (Done) or expires (30 minutes by default), so
+show it only to the user and never put it anywhere else. Don't look for open
+links first: just create one.
 
 ## 1. Decide exactly which files
 
@@ -92,10 +95,12 @@ Skip metadata only when the user said not to add any.
 For each file:
 
 1. Send one HTTP PUT to its `url` with exactly its `headers` and the file's raw
-   bytes as the body. Use HTTP/1.1 with `Expect: 100-continue`, and follow the
-   307 redirect to storage (with curl: `--http1.1`, `-L`, `-T <file>`). The URL
-   is signed for that exact size and Content-Type: add nothing else. Write the
-   request yourself, quoting the path safely.
+   bytes as the body. `url` goes straight to the account's storage. Use HTTP/1.1
+   with `Expect: 100-continue` (with curl: `--http1.1 -L -T <file>`). The URL is
+   signed for that exact size and Content-Type: add nothing else. Write the
+   request yourself, quoting the path safely. If `url`'s host can't be resolved
+   or reached but FileSpin's can, send the same PUT to `fallback_url`, which
+   redirects (307) to the same storage URL.
 2. Compute the file's MD5 as 32 lowercase hex characters.
 3. Call `complete_upload` with `asset_id`, `size`, `checksum` (the MD5),
    `source_path` (the absolute path with your home directory as `~`, so the
@@ -121,10 +126,18 @@ upload those in the FileSpin dashboard.
   URL with the right size.
 - `UPLOAD_LIMIT_EXCEEDED`: the upload quota is used up. Stop and tell the user.
 
-If every PUT fails to connect, your shell can't reach FileSpin at all, for
-example in a sandbox that only allows some hosts. Don't retry: use
-`import_from_url` if the files are at public links, otherwise give the user an
-upload page (`create_upload_link`) and say why.
+If neither `url` nor `fallback_url` can be resolved or reached (curl exit code
+6 "Could not resolve host" or 7 "Failed to connect"), the cause is almost always
+your own sandbox, not FileSpin: many agents run commands with network access off by
+default, and then every host name fails to resolve. Ask the user once to let
+that command use the network (approve it, or run it outside the sandbox), and
+run it again. Say that the files haven't left their computer yet; don't say
+FileSpin's host is down.
+
+If it still can't connect, your shell can't reach FileSpin at all, for example
+in a sandbox that only allows some hosts. Don't retry: use `import_from_url` if
+the files are at public links, otherwise give the user an upload page
+(`create_upload_link`) and say why.
 
 ## 6. Confirm
 

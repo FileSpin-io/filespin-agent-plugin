@@ -3,6 +3,20 @@
 All notable changes to the FileSpin plugin are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.8.0 - 2026-12-04
+
+- Uploads from a chat app (ChatGPT, Claude on the web, Le Chat, Grok): the
+  upload page your agent gives you no longer asks you to sign in to FileSpin.
+  Drag in files or whole folders, or pick them, and press Done; they go
+  straight into your account. Anyone with the link can upload until it closes
+  or expires (30 minutes), so your agent shows it only to you.
+- Uploads from your computer go straight to your FileSpin storage in one step,
+  without passing FileSpin's upload server first. The storage address shows in
+  the commands your agent runs; it is still a short-lived, single-file address.
+- If your agent's command can't reach FileSpin because its sandbox has no
+  network access, it asks you to allow the network for that command before
+  offering the upload page, instead of saying FileSpin can't be reached.
+
 ## 0.7.0 - 2026-12-03
 
 - Uploads from your computer: FileSpin now gives your agent an upload
